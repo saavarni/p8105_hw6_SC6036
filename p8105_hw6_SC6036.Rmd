@@ -38,3 +38,48 @@ baltimore_fit |>
   select(term, OR = estimate, conf.low, conf.high)
 ```
 
+```{r}
+city_results =
+  homicide_df |>
+  nest(data = -city_state) |>
+  mutate(
+    models = map(
+      data,
+      \(df) glm(resolved ~ victim_age + victim_sex + victim_race, data = df, family = binomial())
+    ),
+    results = map(models, \(model) broom::tidy(model, conf.int = T, exponentiate = T))
+  ) |>
+  select(city_state, results) |>
+  unnest(results) |>
+  filter(term == "victim_sexMale") |>
+  select(city_state, OR = estimate, conf.low, conf.high)
+```
+
+```{r}
+city_results |>
+  mutate(city_state = fct_reorder(city_state, OR)) |>
+  ggplot(aes(x = city_state, y = OR)) +
+  geom_point() +
+  geom_errorbar(aes(ymin = conf.low, ymax = conf.high), width = 0.5) +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "blue") +
+  coord_flip() +
+  labs(
+    title = "Adjusted OR of solving homicides, male vs. female victims",
+    x = "City",
+    y = "Adjusted OR - 95% CI"
+  )
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
