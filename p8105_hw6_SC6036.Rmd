@@ -31,7 +31,9 @@ homicide_df =
 fit_logistic = 
   homicide_df |> 
   filter(city_state == "Baltimore, MD") |> 
-  glm(resolved ~ victim_age + victim_sex + victim_race, data = _, family = binomial())
+  glm(resolved ~ victim_age + victim_sex + victim_race, 
+      data = _, 
+      family = binomial())
 
 fit_logistic |> 
   broom::tidy(conf.int = TRUE) |> 
@@ -48,7 +50,9 @@ city_lm_res =
   homicide_df |> 
   nest(data = -city_state) |> 
   mutate(
-    models = map(data, \(df) glm(resolved ~ victim_age + victim_sex + victim_race, data = df, family = binomial())),
+    models = map(data, \(df) glm(resolved ~ victim_age + victim_sex + victim_race, 
+                                 data = df, 
+                                 family = binomial())),
     results = map(models, \(mod) broom::tidy(mod, conf.int = T))) |> 
   select(-data, -models) |> 
   unnest(results) |> 
@@ -69,9 +73,9 @@ city_lm_res |>
   geom_hline(yintercept = 1, linetype = "dashed", color = "blue") + 
   coord_flip() + 
   labs(
-    title = "Adjusted OR of solving homicides, male vs. female victims",
+    title = "Adjusted OR solving homicides, male vs. female victims",
     x = "City",
-    y = "Adjusted OR (95% CI)")
+    y = "Adjusted OR 95% CI")
 ```
 Most of the cities have estimated OR under 1 so homicides in male victims are less likelt to be solved than females victims, after adjusting for race and age. New York has the lowest OR, and Albuquerque, Stockton, and Fresno have the highest (but with wide intervals) which could mean few cases in those cities. 
 
@@ -87,12 +91,14 @@ boot_sample = function(df) {
 ```{r}
 boot_straps = 
   tibble(strap_number = 1:5000) |> 
-  mutate(strap_sample = map(strap_number, \(i) boot_sample(df = weather_df)))
+  mutate(strap_sample = map(strap_number, 
+                            \(i) boot_sample(df = weather_df)))
 
 bootstrap_results = 
   boot_straps |> 
   mutate(
-    models = map(strap_sample, \(df) lm(tmax ~ tmin + prcp, data = df)),
+    models = map(strap_sample, 
+                 \(df) lm(tmax ~ tmin + prcp, data = df)),
     glance_results = map(models, broom::glance),
     tidy_results = map(models, broom::tidy)) |> 
   select(-strap_sample, -models)
@@ -148,7 +154,7 @@ bootstrap_estimates |>
 set.seed(1)
 
 birthweight_df = 
-  read_csv("data/birthweight.csv", show_col_types = F) |> 
+  read_csv("data/birthweight.csv") |> 
   janitor::clean_names() |> 
   mutate(
     babysex = factor(babysex, levels = c(1, 2), labels = c("male", "female")),
@@ -207,13 +213,22 @@ cv_df =
 cv_df = 
   cv_df |> 
   mutate(
-    proposed_mod = map(train, \(df) lm(bwt ~ bhead + blength + babysex + gaweeks + delwt + mrace + smoken, data = df)),
-    main_mod = map(train, \(df) lm(bwt ~ blength + gaweeks, data = df)),
-    interaction_mod = map(train, \(df) lm(bwt ~ bhead * blength * babysex, data = df))) |> 
+    proposed_mod = map(train, \(df) lm(bwt ~ bhead + blength + babysex + gaweeks + delwt + mrace + smoken, 
+                                       data = df)),
+    main_mod = map(train, \(df) lm(bwt ~ blength + gaweeks, 
+                                   data = df)),
+    interaction_mod = map(train, \(df) lm(bwt ~ bhead * blength * babysex, 
+                                          data = df))) |> 
   mutate(
-    rmse_proposed = map2_dbl(proposed_mod, test, \(mod, df) rmse(model = mod, data = df)),
-    rmse_main = map2_dbl(main_mod, test, \(mod, df) rmse(model = mod, data = df)),
-    rmse_interaction = map2_dbl(interaction_mod, test, \(mod, df) rmse(model = mod, data = df)))
+    rmse_proposed = map2_dbl(proposed_mod, 
+                             test, 
+                             \(mod, df) rmse(model = mod, data = df)),
+    rmse_main = map2_dbl(main_mod, 
+                         test, 
+                         \(mod, df) rmse(model = mod, data = df)),
+    rmse_interaction = map2_dbl(interaction_mod, 
+                                test, 
+                                \(mod, df) rmse(model = mod, data = df)))
 ```
 
 ```{r}
