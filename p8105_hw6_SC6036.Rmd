@@ -7,67 +7,139 @@ date: "2026-12-02"
 ```{r}
 library(tidyverse)
 library(broom)
+library(p8105.datasets)
 ```
 
-Question 1
+# Question 1
 ```{r}
-homicide_df =
-  read_csv("data/homicide-data.csv") |>
+homicide_df = 
+  read_csv("data/homicide-data.csv", show_col_types = F) |> 
   mutate(
+    state = str_to_upper(state),
     city_state = str_c(city, state, sep = ", "),
     resolved = as.numeric(disposition == "Closed by arrest"),
     victim_age = as.numeric(victim_age),
-    victim_sex = fct_relevel(victim_sex, "Female"),
-    victim_race = fct_relevel(victim_race, "White")
-  ) |>
+    victim_race = fct_relevel(victim_race, "White"),
+    victim_sex = fct_relevel(victim_sex, "Female")) |> 
   filter(
     !city_state %in% c("Dallas, TX", "Phoenix, AZ", "Kansas City, MO", "Tulsa, AL"),
-    victim_race %in% c("White", "Black")
-  )
+    victim_race %in% c("White", "Black"))
 ```
 
 ```{r}
-baltimore_fit =
-  homicide_df |>
-  filter(city_state == "Baltimore, MD") |>
+fit_logistic = 
+  homicide_df |> 
+  filter(city_state == "Baltimore, MD") |> 
   glm(resolved ~ victim_age + victim_sex + victim_race, data = _, family = binomial())
 
-baltimore_fit |>
-  broom::tidy(conf.int = T, exponentiate = T) |>
-  filter(term == "victim_sexMale") |>
-  select(term, OR = estimate, conf.low, conf.high)
-```
-
-```{r}
-city_results =
-  homicide_df |>
-  nest(data = -city_state) |>
+fit_logistic |> 
+  broom::tidy(conf.int = TRUE) |> 
   mutate(
-    models = map(
-      data,
-      \(df) glm(resolved ~ victim_age + victim_sex + victim_race, data = df, family = binomial())
-    ),
-    results = map(models, \(model) broom::tidy(model, conf.int = T, exponentiate = T))
-  ) |>
-  select(city_state, results) |>
-  unnest(results) |>
-  filter(term == "victim_sexMale") |>
-  select(city_state, OR = estimate, conf.low, conf.high)
+    OR = exp(estimate),
+    conf_low = exp(conf.low),
+    conf_high = exp(conf.high)) |> 
+  filter(term == "victim_sexMale") |> 
+  select(term, OR, conf_low, conf_high)
 ```
 
 ```{r}
-city_results |>
-  mutate(city_state = fct_reorder(city_state, OR)) |>
-  ggplot(aes(x = city_state, y = OR)) +
-  geom_point() +
-  geom_errorbar(aes(ymin = conf.low, ymax = conf.high), width = 0.5) +
-  geom_hline(yintercept = 1, linetype = "dashed", color = "blue") +
-  coord_flip() +
+city_lm_res = 
+  homicide_df |> 
+  nest(data = -city_state) |> 
+  mutate(
+    models = map(data, \(df) glm(resolved ~ victim_age + victim_sex + victim_race, data = df, family = binomial())),
+    results = map(models, \(mod) broom::tidy(mod, conf.int = T))) |> 
+  select(-data, -models) |> 
+  unnest(results) |> 
+  filter(term == "victim_sexMale") |> 
+  mutate(
+    OR = exp(estimate),
+    conf_low = exp(conf.low),
+    conf_high = exp(conf.high)) |> 
+  select(city_state, OR, conf_low, conf_high)
+```
+
+```{r}
+city_lm_res |> 
+  mutate(city_state = fct_reorder(city_state, OR)) |> 
+  ggplot(aes(x = city_state, y = OR)) + 
+  geom_point() + 
+  geom_errorbar(aes(ymin = conf_low, ymax = conf_high)) + 
+  geom_hline(yintercept = 1, linetype = "dashed", color = "blue") + 
+  coord_flip() + 
   labs(
     title = "Adjusted OR of solving homicides, male vs. female victims",
     x = "City",
-    y = "Adjusted OR - 95% CI"
-  )
+    y = "Adjusted OR (95% CI)")
+```
+Most of the cities have estimated OR under 1 so homicides in male victims are less likelt to be solved than females victims, after adjusting for race and age. New York has the lowest OR, and Albuquerque, Stockton, and Fresno have the highest (but with wide intervals) which could mean few cases in those cities. 
+
+# Question 2
+```{r}
+data("weather_df")
+
+boot_sample = function(df) {
+  sample_frac(df, replace = T)
+}
+```
+
+```{r}
+boot_straps = 
+  tibble(strap_number = 1:5000) |> 
+  mutate(strap_sample = map(strap_number, \(i) boot_sample(df = weather_df)))
+
+bootstrap_results = 
+  boot_straps |> 
+  mutate(
+    models = map(strap_sample, \(df) lm(tmax ~ tmin + prcp, data = df)),
+    glance_results = map(models, broom::glance),
+    tidy_results = map(models, broom::tidy)) |> 
+  select(-strap_sample, -models)
+```
+
+```{r}
+r2_df = 
+  bootstrap_results |> 
+  select(strap_number, glance_results) |> 
+  unnest(glance_results) |> 
+  select(strap_number, r_squared = r.squared)
+
+ratio_df = 
+  bootstrap_results |> 
+  select(strap_number, tidy_results) |> 
+  unnest(tidy_results) |> 
+  select(strap_number, term, estimate) |> 
+  pivot_wider(names_from = term, values_from = estimate) |> 
+  mutate(beta_ratio = tmin / prcp) |> 
+  select(strap_number, beta_ratio)
+
+bootstrap_estimates = 
+  left_join(r2_df, ratio_df, by = "strap_number") |> 
+  pivot_longer(
+    r_squared:beta_ratio,
+    names_to = "quantity",
+    values_to = "estimate")
+```
+
+```{r}
+bootstrap_estimates |> 
+  ggplot(aes(x = estimate)) + 
+  geom_density(fill = "lightblue") + 
+  facet_wrap(~ quantity, scales = "free") + 
+  labs(
+    title = "Bootstrap distributions 5000 sample",
+    x = "Bootstrap estimate",
+    y = "Density")
+```
+
+The R^2 distribution is centered at 0.94 and narrow, with a left skew. The ratio of tmin to prcp coeffiecients is centered at -170 and also left skewed.
+
+```{r}
+bootstrap_estimates |> 
+  group_by(quantity) |> 
+  summarize(
+    ci_lower = quantile(estimate, 0.025, na.rm = T),
+    ci_upper = quantile(estimate, 0.975, na.rm = T))
 ```
 
 
