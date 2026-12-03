@@ -180,11 +180,60 @@ proposed_mod =
 proposed_mod |> 
   broom::tidy()
 ```
+Starting with a few factors that are the most obvious, like babys sex, gestational age, mothers race, smoking, mothers weight. Next, we check correlations with bwt. Head circumferance and legnth at birth have a strong correlation with birthweight so those are added. Predictors with little associations are left out.
 
+```{r}
+birthweight_df |> 
+  add_predictions(proposed_mod) |> 
+  add_residuals(proposed_mod) |> 
+  ggplot(aes(x = pred, y = resid)) + 
+  geom_point(alpha = .5) + 
+  geom_hline(yintercept = 0, color = "red") + 
+  labs(
+    title = "Residuals vs. fitted values",
+    x = "Fitted birthweight g.",
+    y = "Residual g.")
+```
 
+Residuals are centered around 0 with constant spread, so model is reasonable. There are a few large residuals which I ignored for this assignment.
 
+```{r}
+cv_df = 
+  crossv_mc(birthweight_df, 100) |> 
+  mutate(
+    train = map(train, as_tibble),
+    test = map(test, as_tibble))
 
+cv_df = 
+  cv_df |> 
+  mutate(
+    proposed_mod = map(train, \(df) lm(bwt ~ bhead + blength + babysex + gaweeks + delwt + mrace + smoken, data = df)),
+    main_mod = map(train, \(df) lm(bwt ~ blength + gaweeks, data = df)),
+    interaction_mod = map(train, \(df) lm(bwt ~ bhead * blength * babysex, data = df))) |> 
+  mutate(
+    rmse_proposed = map2_dbl(proposed_mod, test, \(mod, df) rmse(model = mod, data = df)),
+    rmse_main = map2_dbl(main_mod, test, \(mod, df) rmse(model = mod, data = df)),
+    rmse_interaction = map2_dbl(interaction_mod, test, \(mod, df) rmse(model = mod, data = df)))
+```
 
+```{r}
+cv_df |> 
+  select(starts_with("rmse")) |> 
+  pivot_longer(
+    everything(),
+    names_to = "model", 
+    values_to = "rmse",
+    names_prefix = "rmse_") |> 
+  mutate(model = fct_inorder(model)) |> 
+  ggplot(aes(x = model, y = rmse)) + 
+  geom_violin() + 
+  labs(
+    title = "Cross validated prediction error by model",
+    x = "Model",
+    y = "rmse g.")
+```
+
+The main effects final model uses length and gestational age, and has the highest prediction error. THe model that included head circumferance, length, sex, and interaction did better. The proposed model has the lowest RMSE so the rpediciton is the best, but it is quite a simple model.
 
 
 
