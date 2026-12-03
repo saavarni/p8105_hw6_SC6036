@@ -8,12 +8,13 @@ date: "2026-12-02"
 library(tidyverse)
 library(broom)
 library(p8105.datasets)
+library(modelr)
 ```
 
 # Question 1
 ```{r}
 homicide_df = 
-  read_csv("data/homicide-data.csv", show_col_types = F) |> 
+  read_csv("data/homicide-data.csv") |> 
   mutate(
     state = str_to_upper(state),
     city_state = str_c(city, state, sep = ", "),
@@ -142,7 +143,43 @@ bootstrap_estimates |>
     ci_upper = quantile(estimate, 0.975, na.rm = T))
 ```
 
+# Question 3
+```{r}
+set.seed(1)
 
+birthweight_df = 
+  read_csv("data/birthweight.csv", show_col_types = F) |> 
+  janitor::clean_names() |> 
+  mutate(
+    babysex = factor(babysex, levels = c(1, 2), labels = c("male", "female")),
+    frace = factor(
+      frace, 
+      levels = c(1, 2, 3, 4, 8, 9), 
+      labels = c("white", "black", "asian", "puerto rican", "other", "unknown")),
+    mrace = factor(
+      mrace, 
+      levels = c(1, 2, 3, 4, 8), 
+      labels = c("white", "black", "asian", "puerto rican", "other")),
+    malform = factor(malform, levels = c(0, 1), labels = c("absent", "present")))
+
+sum(is.na(birthweight_df))
+```
+```{r}
+birthweight_df |> 
+  select(where(is.numeric)) |> 
+  cor() |> 
+  as_tibble(rownames = "variable") |> 
+  select(variable, bwt) |> 
+  arrange(desc(abs(bwt)))
+```
+
+```{r}
+proposed_mod = 
+  lm(bwt ~ bhead + blength + babysex + gaweeks + delwt + mrace + smoken, data = birthweight_df)
+
+proposed_mod |> 
+  broom::tidy()
+```
 
 
 
